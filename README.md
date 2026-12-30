@@ -46,3 +46,6 @@ It provides quick email summaries, generates professional replies, and corrects 
 ## Developer
 
 Developed as a personal AI project to explore Generative AI and Python application development.
+## 🚀 Live Demo
+
+[Click here to use Smart Email Assistant](https://smart-email-assistant-di8q2ozqjfxnxentslbu7y.streamlit.app/)
