@@ -8,106 +8,64 @@ from database import (
     clear_history
 )
 
-# Page configuration
 st.set_page_config(
     page_title="Smart Email Assistant",
     page_icon="✉️",
     layout="wide"
 )
 
-# Create database
 create_database()
 
-# Professional UI styling
+# UI Styling
 st.markdown("""
 <style>
-
 .stApp {
-    background: linear-gradient(
-        135deg,
-        #faf8ff,
-        #f1edff,
-        #ffffff
-    );
+    background: linear-gradient(135deg, #faf8ff, #f1edff, #ffffff);
 }
-
 .main .block-container {
     max-width: 1100px;
     padding-top: 2.5rem;
-    padding-bottom: 3rem;
 }
-
 h1 {
     color: #51358c !important;
     font-weight: 800 !important;
 }
-
 h2, h3 {
     color: #60449b !important;
 }
-
-p, label {
-    color: #514767;
-}
-
 .stTextArea textarea {
     border: 1.5px solid #ded3f5;
     border-radius: 14px;
-    background-color: white;
+    background: white;
 }
-
-.stSelectbox div[data-baseweb="select"] {
-    border-radius: 12px;
-}
-
 .stButton button {
-    background: linear-gradient(
-        90deg,
-        #7652bd,
-        #9b79d5
-    );
+    background: linear-gradient(90deg, #7652bd, #9b79d5);
     color: white;
     border: none;
     border-radius: 12px;
     font-weight: 600;
     min-height: 42px;
 }
-
 .stButton button:hover {
     background: #56368f;
     color: white;
-    border: none;
 }
-
-.stDownloadButton button {
-    border-radius: 10px;
-    border: 1px solid #9b79d5;
-    color: #65469c;
-}
-
 div[data-testid="stExpander"] {
     background: white;
     border: 1px solid #e5dcf5;
     border-radius: 12px;
 }
-
 </style>
 """, unsafe_allow_html=True)
 
 
 # Header
 st.title("✉️ Smart Email Assistant")
-
-st.markdown(
-    "Your personal AI-powered email writing companion."
-)
+st.caption("Your personal AI-powered email writing companion")
 
 st.divider()
 
-
-# Workspace
 left, right = st.columns(2, gap="large")
-
 
 with left:
 
@@ -130,19 +88,13 @@ with left:
 
     tone = st.selectbox(
         "Select Tone",
-        [
-            "Professional",
-            "Friendly",
-            "Formal",
-            "Polite"
-        ]
+        ["Professional", "Friendly", "Formal", "Polite"]
     )
 
     generate = st.button(
         "✨ Generate with AI",
         use_container_width=True
     )
-
 
 with right:
 
@@ -151,20 +103,17 @@ with right:
     if generate:
 
         if not email.strip():
-
             st.warning("Please enter an email first.")
 
         else:
 
             if task == "Summarize Email":
-
                 prompt = (
-                    "Summarize this email clearly "
-                    "and briefly:\n\n" + email
+                    "Summarize this email clearly and briefly:\n\n"
+                    + email
                 )
 
             elif task == "Generate Reply":
-
                 prompt = (
                     "Write a suitable email reply in "
                     + tone
@@ -173,60 +122,69 @@ with right:
                 )
 
             else:
-
                 prompt = (
-                    "Correct grammar and spelling "
-                    "without changing the original meaning:\n\n"
+                    "Correct grammar and spelling without changing "
+                    "the original meaning:\n\n"
                     + email
                 )
 
             try:
 
-                with st.spinner("AI is working..."):
+                api_key = st.secrets["GROQ_API_KEY"]
+
+                with st.spinner("AI is generating your result..."):
 
                     response = requests.post(
-                        "http://localhost:11434/api/generate",
-                        json={
-                            "model": "qwen2.5:3b",
-                            "prompt": prompt,
-                            "stream": False
+                        "https://api.groq.com/openai/v1/chat/completions",
+                        headers={
+                            "Authorization": f"Bearer {api_key}",
+                            "Content-Type": "application/json"
                         },
-                        timeout=180
+                        json={
+                            "model": "openai/gpt-oss-20b",
+                            "messages": [
+                                {
+                                    "role": "user",
+                                    "content": prompt
+                                }
+                            ],
+                            "temperature": 0.5,
+                            "max_completion_tokens": 1024
+                        },
+                        timeout=120
                     )
 
                     response.raise_for_status()
 
-                    result = response.json()["response"]
+                    result = response.json()["choices"][0]["message"]["content"]
+
+                    if not result:
+                        raise ValueError("AI returned an empty response.")
 
                     st.session_state["result"] = result
 
-                    save_email(
-                        task,
-                        tone,
-                        email,
-                        result
-                    )
+                    save_email(task, tone, email, result)
 
                 st.success("AI result generated successfully!")
 
-            except requests.exceptions.ConnectionError:
-
-                st.error(
-                    "Ollama is not running. Please start Ollama."
-                )
+            except KeyError:
+                st.error("GROQ_API_KEY is missing in Streamlit Secrets.")
 
             except requests.exceptions.Timeout:
+                st.error("Request timed out. Please try again.")
 
+            except requests.exceptions.HTTPError:
                 st.error(
-                    "AI response took too long. Please try again."
+                    f"Groq API error: {response.status_code} - "
+                    f"{response.text[:500]}"
                 )
 
-            except Exception as e:
+            except requests.exceptions.RequestException as e:
+                st.error(f"Connection error: {e}")
 
+            except Exception as e:
                 st.error(f"Something went wrong: {e}")
 
-
-    # Display result
     if "result" in st.session_state:
 
         st.markdown("### Generated Content")
@@ -234,7 +192,7 @@ with right:
         st.write(st.session_state["result"])
 
         st.download_button(
-            label="⬇️ Download Result",
+            "⬇️ Download Result",
             data=st.session_state["result"],
             file_name="email_result.txt",
             mime="text/plain"
@@ -243,7 +201,6 @@ with right:
 
 # Email History
 st.divider()
-
 st.subheader("🕘 Email History")
 
 history = get_history()
@@ -252,38 +209,22 @@ if history:
 
     for item in history:
 
-        with st.expander(
-            f"{item[1]} | {item[5]}"
-        ):
+        with st.expander(f"{item[1]} | {item[5]}"):
 
             st.write("**Tone:**", item[2])
-
-            st.write(
-                "**Original Email:**",
-                item[3]
-            )
-
-            st.write(
-                "**AI Result:**",
-                item[4]
-            )
+            st.write("**Original Email:**", item[3])
+            st.write("**AI Result:**", item[4])
 
     if st.button("🗑️ Clear History"):
 
         clear_history()
-
         st.session_state.pop("result", None)
-
         st.rerun()
 
 else:
-
     st.info("No previous email history yet.")
 
 
-# Footer
 st.divider()
 
-st.caption(
-    "Made with ❤️ using Python, Streamlit and Ollama"
-)
+st.caption("Made with ❤️ using Python, Streamlit, Groq AI and SQLite")
